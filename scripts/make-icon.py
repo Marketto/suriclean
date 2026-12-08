@@ -62,8 +62,26 @@ def head(img, cx, cy, k):
     d.arc([ox + 110 * k, oy + 109 * k, ox + 119 * k, oy + 119 * k], 0, 180, fill=INK, width=w)
 
 
+# App icon composed with app-forge (R04, Ottoteca model, chosen by the owner on 2026-12-08): Suri outlined and
+# shaded, with a broom, on a pastel gradient. Rendered PNGs in scripts/icona-app/ (icon = rounded, maskable = full
+# bleed with Suri in the safe zone, apple = full square); when present they replace the drawing below.
+ICONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icona-app")
+
+
+def composed(name, size):
+    path = os.path.join(ICONA, f"{name}-1024.png")
+    if not os.path.exists(path):
+        return None
+    return Image.open(path).convert("RGBA").resize((size, size), Image.LANCZOS)
+
+
 def app_icon(S=1024):
     """Rounded square with margins (macOS style), also used for Windows, Linux and the site."""
+    c = composed("icon", S - 120)
+    if c is not None:
+        img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        img.paste(c, (60, 60), c)
+        return img
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     mask = Image.new("L", (S, S), 0)
     ImageDraw.Draw(mask).rounded_rectangle([60, 60, S - 60, S - 60], radius=200, fill=255)
@@ -76,6 +94,9 @@ def app_icon(S=1024):
 
 def android_foreground(px):
     """Adaptive-icon foreground: 108dp canvas, Suri inside the 72dp visible circle."""
+    c = composed("maskable", px)
+    if c is not None:
+        return c
     S = 1024
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -97,8 +118,12 @@ if __name__ == "__main__":
         sq = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
         m = Image.new("L", (1024, 1024), 0)
         ImageDraw.Draw(m).rounded_rectangle([40, 40, 984, 984], radius=230, fill=255)
-        sq.paste(gradient(1024, MINT_TOP, MINT_BOTTOM), (0, 0), m)
-        head(sq, 512, 540, 6.2)
+        c = composed("apple", 1024)
+        if c is not None:
+            sq.paste(c, (0, 0), m)
+        else:
+            sq.paste(gradient(1024, MINT_TOP, MINT_BOTTOM), (0, 0), m)
+            head(sq, 512, 540, 6.2)
         sq.resize((legacy, legacy), Image.LANCZOS).save(os.path.join(res, f"mipmap-{name}/ic_launcher.png"))
         android_foreground(int(108 * scale)).save(os.path.join(res, f"mipmap-{name}/ic_launcher_foreground.png"))
     print("icons written")
