@@ -64,7 +64,8 @@ def head(img, cx, cy, k):
 
 # App icon composed with app-forge (R04, Ottoteca model, chosen by the owner on 2026-12-08): Suri outlined and
 # shaded, with a broom, on a pastel gradient. Rendered PNGs in scripts/icona-app/ (icon = rounded, maskable = full
-# bleed with Suri in the safe zone, apple = full square); when present they replace the drawing below.
+# bleed with Suri in the 80% safe circle of web icons, adattiva = full bleed with Suri in the 66 dp safe circle of
+# Android adaptive icons, apple = full square); when present they replace the drawing below.
 ICONA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icona-app")
 
 
@@ -94,7 +95,7 @@ def app_icon(S=1024):
 
 def android_foreground(px):
     """Adaptive-icon foreground: 108dp canvas, Suri inside the 72dp visible circle."""
-    c = composed("maskable", px)
+    c = composed("adattiva", px)
     if c is not None:
         return c
     S = 1024
