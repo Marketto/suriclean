@@ -11,6 +11,7 @@ Lingua di lavoro: italiano semplice, tono conciso.
 - **Generati, mai a mano**: icone (`scripts/make-icon.py`, sorgenti in `scripts/icona-app/`), documenti legali, `i18n/it.json`. Il motore di Schiaccia PDF si scarica (`scripts/fetch-schiaccia.sh`), non si copia (`docs/SCHIACCIA.md`).
 - **Mascotte Suri**: stessa geometria in SwiftUI (`Sources/SuriClean/UI/Meerkat.swift`) e in JS (`shared/suri.js`): si cambiano insieme.
 - **Repo pubblico**: nessun dato personale o segreto; autore dei commit con l'indirizzo noreply di GitHub.
+- **File di lavoro**: file temporanei, report, schermate e copie di prova li cancella a fine attività chi li ha creati (agente, skill, strumento, test), quando non servono più.
 
 ## Router
 | Se la richiesta parla di… | Dove | Agente | Come si verifica |
