@@ -8,10 +8,10 @@ La suricata spazzina per Mac, Windows, Ubuntu e Android. Su Mac è un'app nativa
 
 | Sistema | File |
 |---|---|
-| macOS 12+ (Intel e Apple Silicon) | `SuriClean.dmg` |
-| Windows 10/11 | `SuriClean-Windows-Setup.exe` |
-| Ubuntu 22.04+ | `SuriClean-Linux.deb` oppure `SuriClean-Linux.AppImage` |
-| Android 8+ | `SuriClean-Android.apk` |
+| macOS 12+ (Intel e Apple Silicon) | `SuriClean-<versione>.dmg` |
+| Windows 10/11 | `SuriClean-<versione>-Windows-Setup.exe` |
+| Ubuntu 22.04+ | `SuriClean-<versione>-Linux.deb` oppure `SuriClean-<versione>-Linux.AppImage` |
+| Android 8+ | `SuriClean-<versione>-Android.apk` |
 
 L'app controlla da sola se è uscita una versione nuova e si aggiorna (si può spegnere con l'interruttore «auto» nella barra laterale).
 
@@ -19,7 +19,7 @@ La versione Mac è nativa (SwiftUI). Quella per Windows e Ubuntu è fatta con [T
 
 ## Installazione facile su Mac (DMG)
 
-1. Scarica **SuriClean.dmg** dalla pagina [Releases](../../releases/latest).
+1. Scarica **SuriClean-<versione>.dmg** dalla pagina [Releases](../../releases/latest).
 2. Aprilo e trascina Suri nella cartella **Applicazioni**.
 3. La prima volta fai **tasto destro sull'app › Apri › Apri**: l'app non è firmata da uno sviluppatore Apple, quindi macOS lo chiede una volta sola.
 4. Concedi l'Accesso completo al disco (vedi il punto 5 più sotto).

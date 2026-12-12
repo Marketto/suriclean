@@ -305,7 +305,13 @@ jobs:
           ls -la art
           NOTES=$(git log -1 --pretty=%B | grep -v -E '^(Co-Authored-By|Claude-Session):' )
           printf '%s\n\n---\n**Installazione:** Mac → apri il DMG e trascina Suri in Applicazioni (prima volta: tasto destro › Apri). Windows → esegui il Setup («Ulteriori informazioni» › «Esegui comunque»). Ubuntu → apri il .deb oppure usa l'\''AppImage.\n\nSito: https://marketto.github.io/suriclean/\n' "$NOTES" > notes.md
-          FILES=$(ls art/SuriClean.dmg art/SuriClean-Windows-Setup.exe art/SuriClean-Linux.deb art/SuriClean-Linux.AppImage art/SuriClean-Android.apk 2>/dev/null)
+          # installers named with the version (SuriClean-1.67-Linux.deb); the old fixed names are uploaded too,
+          # only so that versions up to 1.66 still find their update: drop them once those are gone
+          V="${SURI_VERSION}"
+          for f in SuriClean.dmg SuriClean-Windows-Setup.exe SuriClean-Linux.deb SuriClean-Linux.AppImage SuriClean-Android.apk; do
+            [ -f "art/$f" ] && cp "art/$f" "art/SuriClean-${V}${f#SuriClean}"
+          done
+          FILES=$(ls art/SuriClean-${V}* art/SuriClean.dmg art/SuriClean-Windows-Setup.exe art/SuriClean-Linux.deb art/SuriClean-Linux.AppImage art/SuriClean-Android.apk 2>/dev/null)
           if gh release view "v${SURI_VERSION}" >/dev/null 2>&1; then
             gh release upload "v${SURI_VERSION}" $FILES --clobber
           else

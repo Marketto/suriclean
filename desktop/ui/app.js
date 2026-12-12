@@ -142,7 +142,8 @@
   }
 
   // ───────── updates ─────────
-  const ASSET = { windows: "SuriClean-Windows-Setup.exe", appimage: "SuriClean-Linux.AppImage", deb: "SuriClean-Linux.deb" };
+  // installer names carry the version (SuriClean-1.67-Linux.deb); the old fixed names stay accepted
+  const ASSET = { windows: "-Windows-Setup.exe", appimage: "-Linux.AppImage", deb: "-Linux.deb" };
   S.update = null; S.version = "0"; S.kind = "deb";
   S.autoUpdate = localStorage.getItem("suri.autoUpdate") !== "0";
 
@@ -159,7 +160,8 @@
       if (!r.ok) throw new Error(r.status);
       const j = await r.json();
       const v = (j.tag_name || "").replace(/^v/i, "");
-      const asset = (j.assets || []).find(a => a.name === ASSET[S.kind]);
+      const mine = a => a.name.startsWith("SuriClean-") && a.name.endsWith(ASSET[S.kind]);
+      const asset = (j.assets || []).find(a => mine(a) && a.name.includes(v)) || (j.assets || []).find(mine);
       if (newer(v, S.version) && asset) {
         S.update = { version: v, url: asset.browser_download_url };
         renderSidebar();

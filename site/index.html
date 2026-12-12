@@ -221,6 +221,8 @@
   const t = (k, ...a) => I18n.t(k, ...a);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const REL = "https://github.com/Marketto/suriclean/releases/latest/download/";
+  // with the latest version known, the installer carries it in its name (SuriClean-1.67-Linux.deb)
+  const fileURL = f => latest ? `https://github.com/Marketto/suriclean/releases/download/v${latest}/SuriClean-${latest}${f.slice("SuriClean".length)}` : REL + f;
   const OS = /Android/i.test(navigator.userAgent) ? "android" : /Windows/i.test(navigator.userAgent) ? "win" : /Mac/i.test(navigator.platform + navigator.userAgent) ? "mac" : /Linux|X11/i.test(navigator.userAgent) ? "linux" : "mac";
   const DL = {
     mac: { file: "SuriClean.dmg", icon: "🍎", c: "#FF5A82" },
@@ -259,7 +261,7 @@
     const mq = t("site.marquee"); document.getElementById("marquee").textContent = `${mq} ${mq} ✦`;
     document.getElementById("downloads").innerHTML = order.map((key, i) => {
       const d = DL[key];
-      return `<a class="dl ${i === 0 ? "main" : "sec"}" href="${REL + d.file}" data-dl="${key}" style="${i === 0 ? `--c:${d.c}` : ""}">
+      return `<a class="dl ${i === 0 ? "main" : "sec"}" href="${fileURL(d.file)}" data-dl="${key}" style="${i === 0 ? `--c:${d.c}` : ""}">
         <span class="os">${d.icon}</span><span>${esc(t(`site.dl.${key}`))}<small>${esc(t(`site.dl.${key}_note`))}</small></span></a>`;
     }).join("");
     document.getElementById("features").innerHTML = FEATS.map(([i, key, c]) =>
@@ -396,7 +398,11 @@
 
   // latest version label
   fetch("https://api.github.com/repos/Marketto/suriclean/releases/latest").then(r => r.ok ? r.json() : null).then(j => {
-    if (j && j.tag_name) { latest = j.tag_name.replace(/^v/, ""); document.getElementById("version-note").textContent = t("site.version_note_v", latest); }
+    if (!j || !j.tag_name) return;
+    const v = j.tag_name.replace(/^v/, "");
+    // versioned links only if this release has the versioned files
+    if ((j.assets || []).some(a => a.name.startsWith(`SuriClean-${v}`))) { latest = v; render(); }
+    else document.getElementById("version-note").textContent = t("site.version_note_v", v);
   }).catch(() => {});
 })();
 </script>

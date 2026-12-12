@@ -40,7 +40,9 @@ enum Updater {
               let assets = json["assets"] as? [[String: Any]] else { return nil }
         let version = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
         guard isNewer(version, than: currentVersion) else { return nil }
-        guard let asset = assets.first(where: { ($0["name"] as? String) == "SuriClean.dmg" }),
+        // SuriClean-<version>.dmg; the old fixed name SuriClean.dmg is still accepted
+        func dmgName(_ a: [String: Any]) -> String? { (a["name"] as? String).flatMap { $0.hasPrefix("SuriClean") && $0.hasSuffix(".dmg") ? $0 : nil } }
+        guard let asset = assets.first(where: { dmgName($0)?.contains(version) == true }) ?? assets.first(where: { dmgName($0) != nil }),
               let s = asset["browser_download_url"] as? String, let dmg = URL(string: s),
               dmg.host == "github.com" || dmg.host?.hasSuffix(".githubusercontent.com") == true else { return nil }
         let page = (json["html_url"] as? String).flatMap(URL.init(string:)) ?? URL(string: "https://github.com/Marketto/suriclean/releases")!

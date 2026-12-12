@@ -689,7 +689,9 @@ class AppVM(app: Application) : AndroidViewModel(app) {
                     var url: String? = null
                     for (i in 0 until assets.length()) {
                         val a = assets.getJSONObject(i)
-                        if (a.getString("name") == "SuriClean-Android.apk") url = a.getString("browser_download_url")
+                        // SuriClean-<version>-Android.apk (the old fixed name is still accepted; never the test build)
+                        val n = a.getString("name")
+                        if (n.startsWith("SuriClean") && n.endsWith("-Android.apk") && (url == null || n.contains(v))) url = a.getString("browser_download_url")
                     }
                     if (url != null && newer(v, version)) AppUpdate(v, url) else null
                 } catch (e: Exception) { null }
