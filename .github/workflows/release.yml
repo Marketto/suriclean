@@ -41,12 +41,15 @@ jobs:
       - name: Smoke test (launch and screenshot)
         continue-on-error: true
         run: |
+          # the site shows this screenshot: legal texts already accepted, so the burrow is visible
+          defaults write com.suriclean.app suri.legal.accepted "$(cat legal/VERSION)"
           open dist/SuriClean.app
           sleep 15
           if pgrep -x SuriClean >/dev/null; then echo "✅ SuriClean is running"; else echo "❌ SuriClean is not running"; exit 1; fi
           screencapture -x dist/screenshot-mac.png || true
           pkill -x SuriClean || true
-          # same screen in a right-to-left and in a CJK language
+          defaults delete com.suriclean.app suri.legal.accepted || true
+          # the consent window in a right-to-left and in a CJK language
           for L in ar ja; do
             defaults write com.suriclean.app suri.lang "$L"
             open dist/SuriClean.app; sleep 12
