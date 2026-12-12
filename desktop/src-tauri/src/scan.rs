@@ -686,7 +686,8 @@ fn build_index(rep: &Reporter) -> HomeIndex {
     let deps = RefCell::new(Vec::new());
     let mut files = Vec::new();
     let mut count: u64 = 0;
-    let walker = WalkDir::new(&h).follow_links(false).into_iter().filter_entry(|e| {
+    // same_file_system: network and cloud mounts inside the home are not walked (they can hang)
+    let walker = WalkDir::new(&h).follow_links(false).same_file_system(true).into_iter().filter_entry(|e| {
         if e.depth() == 0 {
             return true;
         }
@@ -930,6 +931,39 @@ fn hex(d: &[u8]) -> String {
     d.iter().map(|b| format!("{:02x}", b)).collect()
 }
 
+/// Hashes in a helper thread and gives up on a file that stops answering (a disconnected network
+/// or cloud mount can block a read forever): no progress for 15 s, or «Annulla», and it moves on.
+fn guarded_hash(p: &Path, full: bool, rep: &Reporter) -> Option<String> {
+    let progress = Arc::new(AtomicU64::new(0));
+    let stop = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = std::sync::mpsc::channel();
+    {
+        let (p, progress, stop) = (p.to_path_buf(), progress.clone(), stop.clone());
+        std::thread::spawn(move || {
+            let r = if full { full_hash(&p, &progress, &stop) } else { partial_hash(&p) };
+            let _ = tx.send(r);
+        });
+    }
+    let mut last = 0u64;
+    let mut since = Instant::now();
+    loop {
+        match rx.recv_timeout(Duration::from_millis(200)) {
+            Ok(r) => return r,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return None,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+        }
+        let now = progress.load(Ordering::Relaxed);
+        if now != last {
+            last = now;
+            since = Instant::now();
+        }
+        if rep.cancelled() || since.elapsed() > Duration::from_secs(15) {
+            stop.store(true, Ordering::Relaxed);   // the thread ends at its next read, or stays blocked alone
+            return None;
+        }
+    }
+}
+
 fn partial_hash(p: &Path) -> Option<String> {
     let mut f = fs::File::open(p).ok()?;
     let mut h = Sha256::new();
@@ -945,18 +979,19 @@ fn partial_hash(p: &Path) -> Option<String> {
     Some(hex(&h.finalize()))
 }
 
-fn full_hash(p: &Path, rep: &Reporter) -> Option<String> {
+fn full_hash(p: &Path, progress: &AtomicU64, stop: &AtomicBool) -> Option<String> {
     let mut f = fs::File::open(p).ok()?;
     let mut h = Sha256::new();
     let mut buf = vec![0u8; 1 << 20];
     loop {
-        if rep.cancelled() {
+        if stop.load(Ordering::Relaxed) {
             return None;
         }
         let n = f.read(&mut buf).ok()?;
         if n == 0 {
             break;
         }
+        progress.fetch_add(n as u64, Ordering::Relaxed);
         h.update(&buf[..n]);
     }
     Some(hex(&h.finalize()))
@@ -987,10 +1022,10 @@ fn duplicates(idx: &HomeIndex, rep: &Reporter) -> Vec<Item> {
         if rep.cancelled() {
             return vec![];
         }
-        rep.report(&m("web.rs.p.fingerprints", &[&file_name(&g[0].path)]), Some(i as f64 / n as f64 * 0.4));
         let mut by_p: HashMap<String, Vec<&Indexed>> = HashMap::new();
         for f in g {
-            if let Some(h) = partial_hash(&f.path) {
+            rep.report(&m("web.rs.p.fingerprints", &[&file_name(&f.path)]), Some(i as f64 / n as f64 * 0.4));
+            if let Some(h) = guarded_hash(&f.path, false, rep) {
                 by_p.entry(h).or_default().push(f);
             }
         }
@@ -1002,10 +1037,10 @@ fn duplicates(idx: &HomeIndex, rep: &Reporter) -> Vec<Item> {
         if rep.cancelled() {
             return vec![];
         }
-        rep.report(&m("web.rs.p.sha", &[&file_name(&g[0].path)]), Some(0.4 + i as f64 / n as f64 * 0.6));
         let mut by_f: HashMap<String, Vec<&Indexed>> = HashMap::new();
         for f in g {
-            if let Some(h) = full_hash(&f.path, rep) {
+            rep.report(&m("web.rs.p.sha", &[&file_name(&f.path)]), Some(0.4 + i as f64 / n as f64 * 0.6));
+            if let Some(h) = guarded_hash(&f.path, true, rep) {
                 by_f.entry(h).or_default().push(f);
             }
         }
