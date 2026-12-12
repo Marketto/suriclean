@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream: name, description and links of SuriClean for software centers (GNOME Software, Discover…). -->
+<component type="desktop-application">
+  <id>com.suriclean.app</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>SuriClean</name>
+  <summary>The meerkat sweeper that frees up disk space</summary>
+  <summary xml:lang="it">La suricata spazzina che libera spazio sul disco</summary>
+  <developer id="io.github.marketto">
+    <name>Marketto</name>
+  </developer>
+  <description>
+    <p>SuriClean finds what fills your disk and lets you choose what to remove: caches, temporary files, logs, data left by Claude, Codex and code editors, dependencies you can rebuild, forgotten git repos, duplicates and giant files.</p>
+    <p>Everything goes to the Trash, so you can change your mind. Nothing leaves your computer: no account, no data collected.</p>
+    <p xml:lang="it">SuriClean trova cosa riempie il disco e ti lascia scegliere cosa togliere: cache, file temporanei, log, dati lasciati da Claude, Codex e dagli editor di codice, dipendenze ricreabili, repo git dimenticati, duplicati e file giganti.</p>
+    <p xml:lang="it">Tutto finisce nel Cestino, così puoi ripensarci. Niente lascia il computer: nessun account, nessun dato raccolto.</p>
+  </description>
+  <launchable type="desktop-id">SuriClean.desktop</launchable>
+  <icon type="stock">suriclean</icon>
+  <url type="homepage">https://marketto.github.io/suriclean/</url>
+  <url type="bugtracker">https://github.com/Marketto/suriclean/issues</url>
+  <url type="vcs-browser">https://github.com/Marketto/suriclean</url>
+  <categories>
+    <category>Utility</category>
+    <category>System</category>
+  </categories>
+  <keywords>
+    <keyword>disk</keyword>
+    <keyword>cleaner</keyword>
+    <keyword>cache</keyword>
+    <keyword>space</keyword>
+    <keyword xml:lang="it">pulizia</keyword>
+    <keyword xml:lang="it">spazio</keyword>
+  </keywords>
+  <content_rating type="oars-1.1"/>
+</component>

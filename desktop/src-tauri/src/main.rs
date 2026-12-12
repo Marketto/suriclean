@@ -383,11 +383,34 @@ fn install_kind() -> &'static str {
 }
 
 /// The app started by itself as administrator: scan, write JSON, quit (no window).
+/// The elevated copy of SuriClean: it scans, writes what it is doing to `progress.txt` next to
+/// `out` (read by the app, which cannot get events from a root process) and stops as soon as the
+/// app creates `stop` there.
 fn elevated_main(cats: &str, out: &str) {
-    let rep = Reporter::new(Arc::new(|_: String, _: Option<f64>| {}), &CANCEL);
+    let dir = Path::new(out).parent().map(Path::to_path_buf).unwrap_or_default();
+    let progress = dir.join("progress.txt");
+    let stop = dir.join("stop");
+    let rep = Reporter::new(
+        Arc::new(move |text: String, _: Option<f64>| {
+            if stop.exists() {
+                CANCEL.store(true, Ordering::SeqCst);
+            }
+            let tmp = progress.with_extension("tmp");
+            if std::fs::write(&tmp, &text).is_ok() {
+                let _ = std::fs::rename(&tmp, &progress);
+            }
+        }),
+        &CANCEL,
+    );
     let mut res: std::collections::HashMap<String, Vec<Item>> = std::collections::HashMap::new();
     for c in cats.split(',').filter(|c| !c.is_empty()) {
+        if rep.cancelled() {
+            break;
+        }
         res.insert(c.to_string(), scan::scan(c, &rep));
+    }
+    if rep.cancelled() {
+        res.clear();
     }
     if let Ok(json) = serde_json::to_string(&res) {
         let _ = std::fs::write(out, json);
@@ -398,6 +421,7 @@ fn elevated_main(cats: &str, out: &str) {
 #[tauri::command]
 async fn elevated_scan(app: AppHandle, categories: Vec<String>) -> Result<std::collections::HashMap<String, Vec<Item>>, String> {
     let rep = reporter(&app);
+    let rep_watch = reporter(&app);
     tauri::async_runtime::spawn_blocking(move || {
         rep.report_force(&scan::m("web.rs.p.waiting_password", &[]), None);
         let work = scan::private_dir()?;
@@ -415,7 +439,30 @@ async fn elevated_scan(app: AppHandle, categories: Vec<String>) -> Result<std::c
             Ok(img) if !cfg!(windows) => format!("env APPIMAGE_EXTRACT_AND_RUN=1 {} --elevated-scan {} {}", q(&img), cats, q(&out.to_string_lossy())),
             _ => format!("{} --elevated-scan {} {}", q(&exe.to_string_lossy()), cats, q(&out.to_string_lossy())),
         };
+        // while the root copy works: show its progress, pass on «Annulla»
+        CANCEL.store(false, Ordering::SeqCst);
+        let finished = Arc::new(AtomicBool::new(false));
+        let watcher = {
+            let (finished, work, rep) = (finished.clone(), work.clone(), rep_watch);
+            std::thread::spawn(move || {
+                let mut last = String::new();
+                while !finished.load(Ordering::SeqCst) {
+                    if CANCEL.load(Ordering::SeqCst) {
+                        let _ = std::fs::write(work.join("stop"), b"1");
+                    }
+                    if let Ok(t) = std::fs::read_to_string(work.join("progress.txt")) {
+                        if !t.is_empty() && t != last {
+                            rep.report_force(&t, None);
+                            last = t;
+                        }
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                }
+            })
+        };
         let ran = scan::run_elevated(&work, &[line]);
+        finished.store(true, Ordering::SeqCst);
+        let _ = watcher.join();
         let text = std::fs::read_to_string(&out);
         let _ = std::fs::remove_dir_all(&work);
         ran?;

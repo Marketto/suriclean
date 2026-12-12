@@ -503,12 +503,17 @@
     Chiptune.setMood("scanning"); sfx("whoosh"); showBusy();
     try {
       const res = await invoke("elevated_scan", { categories: ["diskMapFull", "systemAreas"] });
-      if (res.diskMapFull) setResults("diskMap", res.diskMapFull);
-      if (res.systemAreas) setResults("systemAreas", res.systemAreas);
-      S.adminDone = true;
+      const stopped = S.busy?.cancelled;
       S.busy = null; showBusy();
-      Chiptune.setMood("results"); sfx("coin");
-      toast(t("web.admin.done"));
+      if (stopped) {
+        Chiptune.setMood("menu");
+      } else {
+        if (res.diskMapFull) setResults("diskMap", res.diskMapFull);
+        if (res.systemAreas) setResults("systemAreas", res.systemAreas);
+        S.adminDone = true;
+        Chiptune.setMood("results"); sfx("coin");
+        toast(t("web.admin.done"));
+      }
     } catch (e) {
       S.busy = null; showBusy();
       Chiptune.setMood("menu"); sfx("error");
