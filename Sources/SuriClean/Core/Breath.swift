@@ -90,7 +90,8 @@ struct BreathGroup: Identifiable {
     var launchLabels: [String] = []
 
     var cpuLife: Double { elapsed > 0 ? cpuTime / elapsed * 100 : 0 }
-    var isFlagged: Bool { !flags.subtracting([.system]).isEmpty }
+    // «at startup» alone is not being short of breath: those are listed under «All'avvio»
+    var isFlagged: Bool { !flags.subtracting([.system, .boot]).isEmpty }
     var score: Double { flags.reduce(0) { $0 + $1.weight } + min(cpuNow, 400) + Double(memory) / 1_073_741_824 }
     var sortedFlags: [BreathFlag] { BreathFlag.allCases.filter { flags.contains($0) } }
 }

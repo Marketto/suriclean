@@ -291,7 +291,7 @@ struct BreathPressureCard: View {
                 Text(t("mac.breath.ram", Fmt.bytes(report.ram))).font(Theme.font(12.5, .bold))
                 Text(t("mac.breath.swap", Fmt.bytes(report.swapUsed))).font(Theme.font(12.5, .bold))
                     .foregroundColor(report.swapUsed >= 1_073_741_824 ? Theme.orange.darker : Theme.cocoa)
-                Text(t("mac.breath.when", Fmt.relative(report.date), Int(report.window.rounded())))
+                Text(t("mac.breath.when", Fmt.relative(min(report.date, Date().addingTimeInterval(-1))), Int(report.window.rounded())))
                     .font(Theme.font(10.5, .medium)).opacity(0.5)
             }
         }
