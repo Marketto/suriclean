@@ -1223,7 +1223,7 @@ fn disk_map_at(h: &Path, title: &str, detail: &str, badge: &str, rep: &Reporter)
     let mut sizes: HashMap<PathBuf, u64> = HashMap::new();
     let mut total = 0u64;
     let mut n = 0u64;
-    let skip: [&Path; 3] = [Path::new("/proc"), Path::new("/snap"), Path::new("/run")];
+    let skip: [&Path; 5] = [Path::new("/proc"), Path::new("/snap"), Path::new("/run"), Path::new("/sys"), Path::new("/dev")];
     for e in WalkDir::new(&h).follow_links(false).same_file_system(true).into_iter()
         .filter_entry(|e| !skip.contains(&e.path())).flatten() {
         n += 1;
@@ -1240,6 +1240,13 @@ fn disk_map_at(h: &Path, title: &str, detail: &str, badge: &str, rep: &Reporter)
         if is_cloud_placeholder(&m) {
             continue;
         }
+        // real space on disk: sparse files (e.g. /var/log/lastlog) can claim terabytes they do not use
+        #[cfg(unix)]
+        let sz = {
+            use std::os::unix::fs::MetadataExt;
+            m.blocks() * 512
+        };
+        #[cfg(not(unix))]
         let sz = m.len();
         total += sz;
         let mut anc = e.path().parent();

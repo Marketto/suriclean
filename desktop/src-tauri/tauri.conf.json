@@ -52,7 +52,7 @@
       "icons/icon.ico"
     ],
     "shortDescription": "La suricata spazzina che libera spazio",
-    "longDescription": "SuriClean trova cache, file temporanei, dati di Claude e Codex, dipendenze ricreabili, repo git dimenticati, duplicati e file giganti, e li sposta nel Cestino quando lo decidi tu.",
+    "longDescription": "SuriClean trova cosa riempie il disco e ti lascia scegliere cosa togliere: cache, file temporanei, log, dati lasciati da Claude, Codex e dagli editor di codice, dipendenze ricreabili, repo git dimenticati, duplicati e file giganti. Tutto finisce nel Cestino, così puoi ripensarci. Niente lascia il computer: nessun account, nessun dato raccolto.\n\nSuriClean finds what fills your disk and lets you choose what to remove: caches, temporary files, logs, data left by Claude, Codex and code editors, rebuildable dependencies, forgotten git repos, duplicates and giant files. Everything goes to the Trash. Nothing leaves your computer.",
     "category": "Utility",
     "copyright": "Marco Ricupero",
     "windows": {
@@ -68,8 +68,20 @@
       "deb": {
         "depends": [
           "git"
-        ]
+        ],
+        "section": "utils",
+        "files": {
+          "/usr/share/metainfo/com.suriclean.app.metainfo.xml": "linux/com.suriclean.app.metainfo.xml"
+        }
+      },
+      "appimage": {
+        "files": {
+          "/usr/share/metainfo/com.suriclean.app.metainfo.xml": "linux/com.suriclean.app.metainfo.xml"
+        }
       }
-    }
+    },
+    "publisher": "Marketto",
+    "homepage": "https://marketto.github.io/suriclean/",
+    "license": "MIT"
   }
 }
