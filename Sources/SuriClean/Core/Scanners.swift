@@ -122,6 +122,7 @@ enum Scanners {
         case .apps: return apps(reporter)
         case .leftovers: return leftovers(reporter)
         case .appleExtras: return appleExtras(reporter)
+        case .breath: return []   // not a disk zone: see Breath.swift
         }
     }
 

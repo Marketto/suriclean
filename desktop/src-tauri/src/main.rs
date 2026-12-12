@@ -1,6 +1,7 @@
 // SuriClean for Windows and Linux (Tauri). The macOS version is native SwiftUI.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod breath;
 mod scan;
 
 use scan::{Item, Reporter};
@@ -483,6 +484,50 @@ async fn elevated_scan(app: AppHandle, categories: Vec<String>) -> Result<std::c
     .map_err(|e| e.to_string())?
 }
 
+/// «Fiato corto» (docs/RISORSE.md): two samples `seconds` apart, statistics and rules.
+#[tauri::command]
+async fn breath_sample(app: AppHandle, seconds: f64) -> Result<breath::Breath, String> {
+    CANCEL.store(false, Ordering::SeqCst);
+    let rep = reporter(&app);
+    tauri::async_runtime::spawn_blocking(move || breath::sample(seconds, &rep, breath::GHOST_AGE))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Closes, stops or switches off what the last sample registered as `id` (never named by the page).
+#[tauri::command]
+async fn breath_act(id: u64, action: String) -> Result<breath::ActOut, String> {
+    tauri::async_runtime::spawn_blocking(move || breath::act(id, &action))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// `--breath-json [seconds] [file] [--ghost-age seconds]`: «Fiato corto» without a window, for CI.
+fn breath_main(args: &[String]) {
+    let mut rest: Vec<&String> = vec![];
+    let mut ghost = breath::GHOST_AGE;
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--ghost-age" {
+            ghost = args.get(i + 1).and_then(|v| v.parse().ok()).unwrap_or(ghost);
+            i += 2;
+            continue;
+        }
+        rest.push(&args[i]);
+        i += 1;
+    }
+    let secs: f64 = rest.first().and_then(|v| v.parse().ok()).unwrap_or(20.0);
+    let rep = Reporter::new(Arc::new(|_: String, _: Option<f64>| {}), &CANCEL);
+    let json = match breath::sample(secs, &rep, ghost) {
+        Ok(b) => serde_json::to_string_pretty(&b).unwrap_or_default(),
+        Err(e) => serde_json::json!({ "error": e }).to_string(),
+    };
+    match rest.get(1) {
+        Some(f) => { let _ = std::fs::write(f, json); }
+        None => println!("{}", json),
+    }
+}
+
 /// Schiaccia (docs/SCHIACCIA.md): the bytes of a file for the engine in the webview, as a raw response.
 #[tauri::command]
 async fn read_bytes(path: String) -> Result<tauri::ipc::Response, String> {
@@ -531,12 +576,16 @@ fn main() {
         elevated_main(args.get(i + 1).map(|s| s.as_str()).unwrap_or(""), args.get(i + 2).map(|s| s.as_str()).unwrap_or(""));
         return;
     }
+    if let Some(i) = args.iter().position(|a| a == "--breath-json") {
+        breath_main(&args[i + 1..]);
+        return;
+    }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             platform, disk_info, has_git, scan_category, cancel_scan, invalidate_index,
             trash_items, trash_size, empty_trash, existing, reveal, open_folder, open_url,
             app_version, install_update, install_kind, elevated_scan, read_bytes, save_squeezed,
-            legal_accepted, legal_accept, quit_app
+            legal_accepted, legal_accept, quit_app, breath_sample, breath_act
         ])
         .run(tauri::generate_context!())
         .expect("error while running SuriClean");

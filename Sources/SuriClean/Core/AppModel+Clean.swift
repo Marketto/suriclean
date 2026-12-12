@@ -6,7 +6,7 @@ extension AppModel {
 
     func clean(_ c: CleanCategory) {
         guard !needsConsent else { return }
-        guard busy == nil, c != .diskMap else { return }   // the map is view-only (it holds the home itself)
+        guard busy == nil, c != .diskMap, c != .breath else { return }   // the map is view-only (it holds the home itself)
         var items = selectedItems(c)
         if c == .duplicates { items = keepOneCopy(items) }
         performTrash(withoutNested(items))
@@ -43,7 +43,7 @@ extension AppModel {
 
     var quickGroups: [QuickGroup] {
         CleanCategory.allCases.compactMap { c in
-            guard c != .diskMap && c != .squeeze else { return nil }
+            guard c != .diskMap && c != .squeeze && c != .breath else { return nil }
             let l = items(c).filter { $0.recommended }.sorted { $0.size > $1.size }
             return l.isEmpty ? nil : QuickGroup(category: c, items: l)
         }

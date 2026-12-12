@@ -256,7 +256,7 @@ fn children(p: &Path) -> Vec<PathBuf> {
     fs::read_dir(p).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default()
 }
 
-fn hidden_cmd(program: &str) -> Command {
+pub fn hidden_cmd(program: &str) -> Command {
     #[allow(unused_mut)]
     let mut c = Command::new(program);
     #[cfg(windows)]

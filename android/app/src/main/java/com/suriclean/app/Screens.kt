@@ -83,13 +83,13 @@ fun SuriApp(vm: AppVM) {
 
 @Composable
 private fun SuriAppContent(vm: AppVM) {
-    BackHandler(enabled = vm.view != null) { vm.open(null) }
+    BackHandler(enabled = vm.view != null && !vm.showBreath) { vm.open(null) }
     Box(Modifier.fillMaxSize()) {
         KawaiiBackground()
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             TopBar(vm)
             val v = vm.view
-            if (v == null) Home(vm) else Detail(vm, v)
+            if (vm.showBreath) BreathScreen(vm) else if (v == null) Home(vm) else Detail(vm, v)
         }
         vm.toast?.let { t ->
             Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 90.dp), contentAlignment = Alignment.BottomCenter) {
@@ -109,8 +109,8 @@ private fun SuriAppContent(vm: AppVM) {
 private fun TopBar(vm: AppVM) {
     var pickLang by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.55f)).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (vm.view != null) {
-            KText(if (L.isRtl) "›" else "‹", 30.sp, modifier = Modifier.clickable { vm.open(null) }.padding(horizontal = 8.dp))
+        if (vm.view != null || vm.showBreath) {
+            KText(if (L.isRtl) "›" else "‹", 30.sp, modifier = Modifier.clickable { if (vm.showBreath) vm.closeBreath() else vm.open(null) }.padding(horizontal = 8.dp))
         }
         Suri(vm.busy?.act ?: Act.IDLE, 46.dp)
         Column(Modifier.weight(1f).padding(start = 6.dp)) {
@@ -300,6 +300,8 @@ private fun TipsCard(vm: AppVM, start: (Intent) -> Unit) {
         val sq = vm.results[Category.SQUEEZE]
         if (!sq.isNullOrEmpty()) TipRow("🗜️", L.t("and.sq.tip"), L.tp("and.sq.tipNote", sq.size, sq.size), Fs.bytes(vm.total(sq)),
             L.t("and.sq.tipOpen"), Kawaii.lilac) { vm.open(Category.SQUEEZE) }
+        TipRow("😮‍💨", L.t("and.breath.tip"), L.t("and.breath.tipNote"), when (vm.memLevel) { 2 -> "🔴"; 1 -> "🟡"; else -> "🟢" },
+            L.t("and.breath.tipOpen"), Kawaii.orange) { vm.openBreath() }
     }
     if (askEmpty) ConfirmDialog(L.t("and.trash.askTitle"), L.t("and.trash.askText", Fs.bytes(vm.trashSize)), L.t("and.trash.askOk"),
         onDismiss = { askEmpty = false }) { askEmpty = false; vm.emptyTrash() }
@@ -506,7 +508,7 @@ private fun Empty(c: Category, scanned: Boolean, onScan: () -> Unit) {
 }
 
 @Composable
-private fun AppIcon(pkg: String) {
+fun AppIcon(pkg: String) {
     val ctx = LocalContext.current
     val bmp = remember(pkg) {
         try { val d: Drawable = ctx.packageManager.getApplicationIcon(pkg); d.toBitmap(96, 96).asImageBitmap() } catch (e: Exception) { null }

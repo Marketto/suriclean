@@ -242,3 +242,33 @@ h2.zones small { font-size: 13px; opacity: .5; font-weight: 700; margin-left: 8p
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ───────── «Fiato corto» (docs/RISORSE.md) ───────── */
+.br-status { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 6px; }
+.br-stat { padding: 12px 14px; display: flex; flex-direction: column; gap: 3px; }
+.br-stat small { font-size: 11px; font-weight: 900; opacity: .55; letter-spacing: .03em; }
+.br-stat b { font-size: 18px; font-weight: 900; display: flex; align-items: center; gap: 7px; color: color-mix(in srgb, var(--c) 65%, #000); }
+.br-stat span { font-size: 11.5px; font-weight: 700; opacity: .65; }
+.br-stat .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 25%, transparent); }
+.br-section { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.br-section > h3 { margin: 4px 0 0; font-size: 17px; font-weight: 900; }
+.br-section > .btn { align-self: flex-start; }
+.br-app { background: rgba(255,255,255,.82); border-radius: 16px; border: 2px solid color-mix(in srgb, var(--c) 45%, transparent); padding: 10px 14px; }
+.br-app.sys { background: rgba(255,255,255,.55); border-style: dashed; }
+.br-app.done { opacity: .55; }
+.br-top { display: flex; align-items: center; gap: 10px; }
+.br-top .ficon { font-size: 22px; width: 30px; text-align: center; flex: none; }
+.br-top .info { flex: 1; min-width: 0; }
+.br-app .name { font-weight: 800; font-size: 14px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.br-app .det { font-size: 11px; opacity: .6; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.br-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; flex: none; max-width: 46%; }
+.br-top > .info > .det { white-space: normal; }
+.btn.sm { font-size: 11.5px; padding: 5px 11px; }
+.btn.sm::after { top: 2px; height: 5px; }
+.br-procs { margin: 8px 0 0 40px; display: flex; flex-direction: column; gap: 4px; }
+.br-proc { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 10px; background: color-mix(in srgb, var(--c) 8%, #fff); }
+.br-proc .pid { font-family: ui-monospace, Consolas, monospace; font-size: 11px; opacity: .55; width: 56px; flex: none; }
+.br-proc .info { flex: 1; min-width: 0; }
+.br-proc .name { font-size: 12.5px; }
+.br-ok { display: flex; align-items: center; gap: 12px; padding: 6px 10px; }
+.br-ok .suri-empty { width: 70px; height: 84px; flex: none; }

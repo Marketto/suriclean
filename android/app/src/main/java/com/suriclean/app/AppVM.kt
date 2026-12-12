@@ -84,6 +84,15 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     var pendingIntent by mutableStateOf<Intent?>(null)
     var breakdown by mutableStateOf<List<Slice>>(emptyList())
 
+    // ───────── «Fiato corto» (docs/RISORSE.md, Breath.kt) ─────────
+    var showBreath by mutableStateOf(false)
+    var breath by mutableStateOf<BreathReport?>(null)
+    var breathMeasuring by mutableStateOf(false)
+    /** Memory pressure for the tip on the home: 0 green, 1 yellow, 2 red. */
+    var memLevel by mutableStateOf(0)
+    /** Back from a system page opened by «Fiato corto»: read the usage again. */
+    var breathReload = false
+
     // ───────── Schiaccia (docs/SCHIACCIA.md) ─────────
     /** Set by MainActivity: Schiaccia's engine in a hidden WebView. */
     var engine: SqueezeEngine? = null
@@ -132,6 +141,8 @@ class AppVM(app: Application) : AndroidViewModel(app) {
             ShizukuBridge.installed(ctx) -> 1
             else -> 0
         }
+        memLevel = try { Breath.memory(ctx).level } catch (e: Exception) { 0 }
+        if (showBreath && breathReload) { breathReload = false; loadBreath(false) }
         if (!permsChecked && !needsLegal) {
             permsChecked = true
             if ((!hasFiles || !hasUsage) && prefs.getString("permsSnoozed", "") != version) askPerms = true
@@ -562,6 +573,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
             return
         }
         if (clearGuided) { nextClear(); return }
+        if (showBreath) { refresh(); return }
         if (uninstallQueue.isNotEmpty()) nextUninstall() else {
             refresh()
             if (results[Category.APPS] != null && busy == null) scan(listOf(Category.APPS))

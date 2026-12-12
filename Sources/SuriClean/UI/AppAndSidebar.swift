@@ -9,6 +9,8 @@ struct SuriCleanApp: App {
     init() {
         // Started as the admin helper for another user's folder? Do the job without UI and quit.
         HelperMode.runIfRequested()
+        // `--breath-self-test` / `--breath-live`: checks of «Fiato corto» without UI (docs/RISORSE.md)
+        BreathSelfTest.runIfRequested()
     }
 
     var body: some Scene {
@@ -63,7 +65,10 @@ struct ContentView: View {
             HStack(spacing: 0) {
                 Sidebar()
                 ZStack {
-                    if let cat = model.selectedCategory {
+                    if model.selectedCategory == .breath {
+                        BreathView()
+                            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+                    } else if let cat = model.selectedCategory {
                         CategoryDetailView(category: cat)
                             .id(cat)
                             .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
@@ -161,7 +166,7 @@ struct Sidebar: View {
                     ForEach(CleanCategory.allCases) { cat in
                         SidebarRow(icon: cat.icon, title: cat.title, color: cat.color,
                                    selected: model.selectedCategory == cat,
-                                   trailing: model.results[cat].map { _ in Fmt.bytes(model.displayTotal(cat)) }) { model.open(cat) }
+                                   trailing: trailing(cat)) { model.open(cat) }
                     }
                 }
             }
@@ -202,6 +207,15 @@ struct Sidebar: View {
         .frame(width: 252)
         .background(Color.white.opacity(0.5))
         .sheet(isPresented: $model.showLegal) { LegalSheet().environmentObject(model) }
+    }
+
+    /// Size found in a zone; for «Fiato corto» how many are out of breath (it frees no disk).
+    private func trailing(_ cat: CleanCategory) -> String? {
+        if cat == .breath {
+            guard let r = model.breath else { return nil }
+            return r.flagged.isEmpty ? "🌸" : "\(r.flagged.count)"
+        }
+        return model.results[cat].map { _ in Fmt.bytes(model.displayTotal(cat)) }
     }
 }
 
