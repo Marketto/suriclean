@@ -64,6 +64,32 @@ jobs:
           dist/SuriClean.app/Contents/MacOS/SuriClean --scan-user "$HOME" --categories caches,devCaches,bigFiles --out /tmp/suri-helper.json
           python3 -c "import json;d=json.load(open('/tmp/suri-helper.json'));print({k:len(v) for k,v in d.items()});print(next((i['badges'][:2],i['owner']) for v in d.values() for i in v))"
 
+      - name: Fiato corto self-test (pure rules)
+        run: dist/SuriClean.app/Contents/MacOS/SuriClean --breath-self-test
+
+      - name: Fiato corto live (CPU burner, dev server, screenshot)
+        continue-on-error: true
+        run: |
+          yes > /dev/null &
+          YES_PID=$!
+          python3 -m http.server 8765 >/dev/null 2>&1 &
+          HTTP_PID=$!
+          sleep 3
+          dist/SuriClean.app/Contents/MacOS/SuriClean --breath-live 10 | tee /tmp/breath.txt
+          if awk -F'\t' '$1=="yes" && $2 ~ /cpu/ {f=1} END {exit !f}' /tmp/breath.txt; then echo "✅ yes is 🔥"; else echo "❌ yes is not 🔥"; exit 1; fi
+          if grep -q 'ports [0-9,]*8765' /tmp/breath.txt; then echo "✅ python server listening on 8765"; else echo "❌ port 8765 not seen"; fi
+          defaults write com.suriclean.app suri.legal.accepted "$(cat legal/VERSION)"
+          defaults write com.suriclean.app fdaSnoozedVersion "$SURI_VERSION"
+          defaults write com.suriclean.app suri.breath.window 10
+          open dist/SuriClean.app --args --zone breath
+          sleep 30
+          screencapture -x dist/screenshot-mac-breath.png || true
+          pkill -x SuriClean || true
+          kill $YES_PID $HTTP_PID || true
+          defaults delete com.suriclean.app suri.legal.accepted || true
+          defaults delete com.suriclean.app fdaSnoozedVersion || true
+          defaults delete com.suriclean.app suri.breath.window || true
+
       - name: APFS layout (for the disk breakdown)
         continue-on-error: true
         run: |
@@ -148,6 +174,38 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then B=nsis; else B=deb,appimage; fi
           npx --yes @tauri-apps/cli@2 build --bundles $B
+
+      - name: Fiato corto (Ubuntu, without window)
+        if: runner.os == 'Linux'
+        working-directory: desktop/src-tauri
+        run: |
+          cargo test --release
+          yes > /dev/null & YES=$!
+          node -e "require('http').createServer(()=>{}).listen(8766)" & NODE=$!
+          ./target/release/suriclean --breath-json 125 breath.json --ghost-age 60
+          kill $YES $NODE
+          python3 - <<'EOF'
+          import json; d = json.load(open('breath.json'))
+          fl = {g['name']: g['flags'] for g in d['groups']}
+          print(json.dumps({k: v for k, v in fl.items() if v}, indent=1))
+          assert 'cpu' in fl.get('yes', []), 'yes is not 🔥'
+          assert any(n.startswith('node') and 'ghost' in f for n, f in fl.items()), 'node is not 👻'
+          EOF
+
+      - name: Fiato corto (Windows, without window)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: desktop/src-tauri
+        run: |
+          cargo test --release
+          $burn = Start-Process powershell -ArgumentList '-NoProfile','-Command','while($true){}' -PassThru -WindowStyle Hidden
+          $node = Start-Process node -ArgumentList '-e','"require(''http'').createServer(()=>{}).listen(8766)"' -PassThru -WindowStyle Hidden
+          Start-Process .\target\release\suriclean.exe -ArgumentList '--breath-json','125','breath.json','--ghost-age','60' -Wait -NoNewWindow
+          Stop-Process -Id $burn.Id,$node.Id -Force
+          $d = Get-Content breath.json -Raw | ConvertFrom-Json
+          $d.groups | Where-Object { $_.flags.Count } | Format-Table name,flags,w,l,e
+          if (-not ($d.groups | Where-Object { $_.flags -contains 'cpu' })) { throw 'no 🔥' }
+          if (-not ($d.groups | Where-Object { $_.name -like 'node*' -and $_.flags -contains 'ghost' })) { throw 'no 👻' }
 
       - name: Collect installers
         shell: bash
@@ -234,6 +292,7 @@ jobs:
         env:
           SURI_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
+          gradle -p android testReleaseUnitTest --no-daemon --stacktrace
           gradle -p android assembleRelease --no-daemon --stacktrace
           mkdir -p dist
           if [ "$SIGNED" = "1" ]; then N=SuriClean-Android.apk; else N=SuriClean-Android-test.apk; fi

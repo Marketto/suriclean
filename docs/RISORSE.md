@@ -1,80 +1,135 @@
-# «I golosi»: app e servizi che consumano troppo (progetto)
+# «Fiato corto»: app e servizi che consumano troppo
 
-Stato: **proposta da approvare**. Niente è ancora implementato.
+Zona nuova di SuriClean, su tutte le piattaforme: trova le app, i processi e i servizi che mangiano CPU o memoria e permette di chiuderli, forzarne la chiusura, fermarli o non farli più partire da soli.
+Decisioni del proprietario (12/12/2026): nome «Fiato corto», tutte le piattaforme insieme, con «Forza chiusura» e «Ferma servizio»; soglie basate sul tempo di utilizzo e sulla CPU, da un'analisi statistica.
 
-## Il problema
+## Perché
 
-SuriClean oggi guarda solo il disco. Ma un computer lento o che «si pianta» spesso ha un altro problema: qualcosa mangia CPU o memoria.
-Esempio reale su Ubuntu: «Visual Studio Code - Insiders sta usando troppa memoria ed è stata terminata» (avviso di systemd-oomd).
+Un computer lento o che «si pianta» spesso non ha il disco pieno: qualcosa consuma CPU o memoria. Su Ubuntu, per esempio, systemd-oomd chiude da solo le app quando la memoria è sotto pressione («Visual Studio Code - Insiders sta usando troppa memoria ed è stata terminata»).
+Casi tipici per chi programma:
+- editor Electron, con i loro processi di aiuto;
+- server di sviluppo e server MCP rimasti accesi;
+- agenti che partono a ogni avvio.
 
-Casi tipici, soprattutto per chi programma:
-- **editor ed Electron**: VS Code, Cursor, Slack, Teams. Le finestre di aiuto (estensioni, server dei linguaggi, renderer) da sole possono passare i GB;
-- **processi dimenticati**: `node`/`python` di server di sviluppo, server MCP, `next dev`, `vite`, watcher, container Docker. Restano accesi dopo aver chiuso il terminale;
-- **servizi all'avvio** che non servono: aggiornatori, agenti di app disinstallate, sincronizzazioni;
-- **lavori di sistema temporanei** (Spotlight, Time Machine, aggiornamenti, indicizzazione). Pesano ma si fermano da soli: vanno spiegati, non toccati.
+## Le soglie: come sono state scelte
 
-## Cosa fa (proposta)
+Una soglia fissa («più del 50 %») sbaglia in due modi:
+- segnala i picchi brevi e normali, come un'app che si apre;
+- ignora un processo che consuma poco alla volta ma sempre.
 
-Una nuova zona **«I golosi»** 🍩, accanto a quelle del disco.
+Per questo ogni processo si misura su **due scale di tempo**, e si confronta con **gli altri processi della stessa macchina**.
 
-1. **Suri osserva per 20 secondi** (si può allungare). Misura per ogni processo:
-   - la CPU media del periodo;
-   - la memoria vera: footprint su Mac, PSS su Linux, working set privato su Windows.
-2. **Raggruppa per app**: tutti gli «Helper» di VS Code fanno una riga sola «VS Code», con le parti apribili.
-3. **Mostra un riepilogo** con le stesse etichette delle altre zone:
+### 1. Le grandezze misurate
 
-| Etichetta | Quando |
-|---|---|
-| 🔥 Brucia CPU | più del 50 % di un core in media, senza essere l'app in primo piano |
-| 🐘 Mangia memoria | più del 10 % della RAM, oppure più di 2 GB |
-| 👻 Dimenticato | processo di sviluppo (node, python, java, ruby, docker…) avviato da più di 12 h, senza finestra né terminale (il genitore è morto) o in ascolto su una porta |
-| 🔁 All'avvio | si accende da solo a ogni avvio (agente, servizio, app di login) |
-| 🛡️ Di sistema | processo del sistema: solo spiegazione, nessun pulsante |
+Per ogni processo:
 
-4. **In cima**: la pressione della memoria (verde, giallo, rosso), la memoria di scambio usata e, se c'è, l'ultimo processo chiuso dal sistema per mancanza di memoria (su Ubuntu: systemd-oomd).
-
-## Azioni (sempre con conferma, come per i file)
-
-| Azione | Come | Rischio |
+| Simbolo | Cosa | Come |
 |---|---|---|
-| **Chiudi** | chiusura gentile: l'app può chiedere di salvare | basso |
-| **Forza chiusura** | solo dopo «Chiudi», con avviso «i dati non salvati si perdono» | medio |
-| **Non avviare più da solo** | disattiva l'agente o l'app di login; si può riattivare dalla stessa zona | basso, reversibile |
-| **Ferma servizio** (di sistema) | con la password, una sola volta | medio, solo «da rivedere» |
+| `E` | da quanto è acceso (secondi) | ora − avvio del processo |
+| `T` | tempo CPU usato da quando è acceso | utente + sistema |
+| `L` | **CPU media della sua vita** = `T / E` | % di un core |
+| `W` | **CPU adesso**: media nella finestra di osservazione (20 s, due campioni) | % di un core |
+| `M` | memoria vera | Mac `phys_footprint`, Linux PSS (`smaps_rollup`), Windows working set privato |
+| `G` | crescita della memoria nella finestra | `M(fine) − M(inizio)` |
 
-Mai preselezionato niente. Mai toccati i processi di sistema, quelli di altri utenti, né SuriClean stesso.
+Le grandezze si sommano per app: tutti gli «Helper» di VS Code fanno una riga sola. `E` è quella del processo più vecchio del gruppo.
 
-## Per piattaforma
+### 2. Riferimenti dei sistemi operativi (verificati)
 
-| | Misura | Avvio automatico | Limiti |
-|---|---|---|---|
-| **Mac** (da macOS 12) | `proc_pid_rusage` (libproc) per i processi dell'utente: tempo CPU e `phys_footprint`; `ps` per gli altri; pressione da `kern.memorystatus_vm_pressure_level`; porte con `lsof -iTCP -sTCP:LISTEN` | `~/Library/LaunchAgents` (senza password), `/Library/LaunchAgents` e `LaunchDaemons` (con password), app di login | gli «Elementi di login» di Ventura in poi si possono solo aprire nelle Impostazioni |
-| **Ubuntu** | `sysinfo` (già usato dall'app) più `/proc/<pid>/smaps_rollup` per la PSS; per i servizi, i cgroup di systemd (`memory.current`, `cpu.stat`) | `~/.config/autostart`, `systemctl --user`, servizi di sistema (pkexec) | snap e flatpak raggruppati per app |
-| **Windows** | `sysinfo` (working set privato, CPU) | chiavi Run (HKCU senza amministratore, HKLM con), cartella Esecuzione automatica, servizi | i servizi di sistema solo «da rivedere» |
-| **Android** | Android non lascia vedere CPU e RAM delle altre app | — | solo un rimando: le app più usate in background (Statistiche di utilizzo) con il pulsante per aprirne la pagina di sistema. Con Shizuku: `dumpsys meminfo` (facoltativo) |
+- **Apple** dà ai processi un budget di CPU su una finestra di tempo. Un esempio documentato su iPhone: «60 % di CPU in 15 secondi»; oltre, il sistema registra un'eccezione `EXC_RESOURCE CPU`.
+- **systemd-oomd** (Ubuntu) interviene quando la memoria resta sotto pressione:
+  - per legge: oltre il 60 % per 30 s;
+  - nella configurazione distribuita per le sessioni utente di Ubuntu: 50 % per 20 s.
+  - Interviene anche quando lo swap usato supera il 90 %.
+- **Windows** (Gestione attività) considera ad «alto impatto» all'avvio un'app che usa più di 1 s di CPU o più di 3 MB di disco.
 
-## Come si inserisce nel codice
+Da qui le soglie assolute minime:
+- 60 % di un core nella finestra, come il budget di Apple;
+- 20 s di finestra, come oomd;
+- pressione della memoria gialla dal 20 % e rossa dal 50–60 %.
 
-- **Mac**: `Core/Resources.swift` (misura e raggruppamento), `Core/LaunchItems.swift` (avvio automatico), `UI/ResourcesView.swift`; nuova `CleanCategory.gluttons` con una sua schermata, perché le azioni non sono «sposta nel Cestino».
-- **PC**: `desktop/src-tauri/src/resources.rs` con il comando `sample_processes(seconds)`. La funzione `system` di `sysinfo` si accende in `Cargo.toml`: la licenza è già nell'elenco di terzi. Le azioni hanno un registro per id come le pulizie (`issued`): la pagina non può chiedere di chiudere un pid qualunque.
-- **Android**: una scheda nella tana, niente zona nuova.
-- **Testi**: chiavi `mac.res.*`, `web.res.*` e `and.res.*` in 48 lingue.
-- **Privacy**: i nomi dei processi restano sul dispositivo come tutto il resto, quindi la privacy non cambia. Va solo aggiunta una riga che li cita.
+### 3. Confronto statistico sulla macchina
+
+La «normalità» cambia molto da un computer all'altro: un Mac Air del 2015 con 2 core non è una workstation con 16 core. Per questo un valore conta come anomalo **solo se è anomalo anche sulla stessa macchina**.
+
+Sui gruppi dell'utente (esclusi quelli di sistema) si calcolano mediana e **MAD** (deviazione mediana assoluta), statistiche robuste che una sola app impazzita non sposta. Poi lo «z robusto»:
+
+`z = (x − mediana) / (1,4826 · MAD)` — con `MAD` minimo 0,5 % per la CPU e 0,05 per la memoria (in scala log10).
+
+Lo z si calcola per `W`, `L` e `log10(M)`. **z ≥ 3,5** è il limite classico di Iglewicz e Hoaglin per i valori anomali.
+
+### 4. Le regole
+
+| Etichetta | Regola |
+|---|---|
+| 🔥 **Brucia CPU** | (`W ≥ 60 %` **e** `L ≥ 20 %` **e** `E ≥ 120 s`) **oppure** (`L ≥ 50 %` **e** `E ≥ 10 min`) **oppure** (`z(W) ≥ 3,5` **e** `z(L) ≥ 3,5` **e** `W ≥ 30 %` **e** `E ≥ 120 s`) |
+| 🐘 **Mangia memoria** | `M ≥ 10 % della RAM` **oppure** (`z(log M) ≥ 3,5` **e** `M ≥ 5 % della RAM`) |
+| 📈 **Cresce** | `G ≥ 5 % di M` **e** `G ≥ 50 MB` nella finestra |
+| 👻 **Dimenticato** | eseguibile di sviluppo (node, python, ruby, java, deno, bun, php, go, dotnet, docker…), `E ≥ 12 h`, senza finestra, **e** (genitore morto **oppure** in ascolto su una porta) |
+| 🔁 **All'avvio** | elemento che parte da solo (agente, servizio, app di login) |
+| 🛡️ **Di sistema** | del sistema o di un altro utente: solo spiegazione, nessuna azione |
+
+Perché queste regole:
+- La condizione su `L` evita i falsi allarmi dei picchi: un'app appena aperta ha `W` alto ma `E` piccolo e `L` basso.
+- La seconda regola su `L` prende chi consuma poco alla volta ma da giorni.
+- Le regole sullo z adattano tutto alla macchina.
+- Il **tempo di utilizzo** compare in ogni riga: «accesa da 3 giorni, in media 35 % di un core».
+
+### 5. In cima alla zona
+
+- **Pressione della memoria**: verde, giallo, rosso.
+  - Mac: `kern.memorystatus_vm_pressure_level` (1 normale, 2 attenzione, 4 critica).
+  - Linux: `/proc/pressure/memory`, valore `some avg10` (≥ 20 giallo, ≥ 50 rosso).
+  - Windows: memoria disponibile < 20 % giallo, < 10 % rosso.
+- **Swap** usato.
+- **Ultimo processo chiuso dal sistema** per mancanza di memoria, quando il sistema lo registra. Ubuntu: `journalctl -u systemd-oomd` e kernel OOM.
+
+## Azioni
+
+Sempre con conferma e mai preselezionate. Mai su processi di sistema, di altri utenti, né su SuriClean stesso. Quale processo o servizio colpire lo decide la parte nativa (Swift, Rust, Kotlin) da un registro per id, come per le pulizie: la pagina non può nominarne altri.
+
+| Azione | Mac | Windows | Ubuntu | Android |
+|---|---|---|---|---|
+| **Chiudi** | `NSRunningApplication.terminate()` o SIGTERM | `taskkill /PID` (senza /F) | SIGTERM | — |
+| **Forza chiusura** | `forceTerminate()` / SIGKILL, dopo avviso | `taskkill /F /PID` | SIGKILL | con Shizuku `am force-stop`, altrimenti apre la pagina dell'app |
+| **Ferma servizio** | `launchctl bootout` (agente utente; demone con password) | `sc stop` (amministratore) | `systemctl --user stop`; di sistema con pkexec | — |
+| **Non avviare più da solo** (reversibile) | `launchctl disable` + bootout; app di login | valore Run spostato in una chiave di riserva di SuriClean; servizio in avvio manuale | `.desktop` in `~/.config/autostart` con `Hidden=true`; `systemctl --user disable` | — |
+
+## Android
+
+Android non permette a un'app di vedere CPU e RAM delle altre.
+- **Senza permessi speciali**: con l'accesso «Statistiche di utilizzo» (un interruttore), Suri elenca le app più usate e quelle attive in background di recente, con il pulsante che apre la pagina di sistema dell'app (Forza arresto, batteria).
+- **Con Shizuku** (facoltativo): `dumpsys meminfo` e `top` per memoria e CPU, `am force-stop` per la forza chiusura.
+
+## Come è stato fatto davvero (differenze dalla proposta)
+
+- La regola sullo z per 🔥 chiede anche `E ≥ 120 s`. Su una macchina tranquilla, dove la MAD è al minimo, senza questo limite ogni app appena aperta e al lavoro supererebbe z 3,5. Sul Mac vale solo per i processi presenti in tutti e due i campioni.
+- `L` di un'app = somma del tempo CPU dei suoi processi ÷ `E` del processo più vecchio.
+- 👻 vale solo per le app dell'utente, perché i servizi di sistema hanno sempre il genitore 1.
+- Windows: la memoria è il working set, perché `sysinfo` non dà quello privato. L'ultimo «memoria esaurita» viene dall'evento 2004.
+- Mac: le app che partono all'accesso (Elementi di login) non si leggono: su macOS 12 servirebbe un permesso di System Events. 🔁 copre agenti e servizi launchd. «Ultimo processo chiuso dal sistema» c'è solo su Ubuntu e Windows.
+- Android, con Shizuku: `top` su 20 s, `ps` per età e tempo CPU, `dumpsys meminfo` per la PSS.
+- Prove:
+  - Mac: `--breath-self-test` (33 controlli) e `--breath-live`;
+  - PC: `cargo test` e `--breath-json`;
+  - Android: `testReleaseUnitTest`.
+  - Tutte girano nella CI.
+
+## Dove sta nel codice
+
+- **Mac**: `Core/Breath.swift` (misura, statistica, regole, self-test), `Core/LaunchItems.swift`, `Core/AppModel+Breath.swift`, `UI/BreathView.swift`; `CleanCategory.breath`.
+- **PC**: `desktop/src-tauri/src/breath.rs` (sysinfo con la funzione `system`, `/proc`, Run, servizi), comandi `breath_sample` e `breath_act`; interfaccia in `desktop/ui/app.js`.
+- **Android**: `BreathRules.kt` (regole pure, provate), `Breath.kt` e una scheda nella tana.
+- **Testi**: `mac.breath.*`, `web.breath.*`, `and.breath.*`.
+- **Privacy**: i nomi dei processi restano sul dispositivo; il testo legale li cita.
 
 ## Cosa non fa (di proposito)
 
-- **Non resta acceso in sottofondo** a sorvegliare: misura quando lo apri. Un controllo continuo consumerebbe a sua volta, e sarebbe un'app diversa.
-- **Non «libera la RAM»** con trucchi tipo `purge`: la memoria libera sprecata non aiuta, e Suri lo spiega.
-
-## Da decidere
-
-1. Il nome della zona: «I golosi» 🍩, «Chi consuma», «Fiato corto».
-2. Le piattaforme: tutte insieme, oppure prima Mac e Ubuntu.
-3. Se «Forza chiusura» e «Ferma servizio» ci devono essere, o basta «Chiudi» con «Non avviare più da solo».
-4. Le soglie della tabella sopra (50 % CPU, 10 % RAM o 2 GB, 12 h).
+- Non resta in sottofondo a sorvegliare: misura quando apri la zona.
+- Non «libera la RAM» con trucchi come `purge`.
 
 ## Prove
 
-- Mac: un processo di prova (`yes > /dev/null` e un `node` in ascolto) nel job mac della CI deve comparire come 🔥 e 👻. La schermata finisce tra gli artefatti.
-- Ubuntu e Windows: lo stesso nei job desktop.
-- Un'azione su un processo di sistema o di un altro utente deve essere rifiutata dalla parte Rust o Swift, non solo nascosta.
+Nei job della CI, su ogni piattaforma, un consumatore di CPU (`yes > /dev/null` o un ciclo) e un `node`/`python` in ascolto su una porta. La zona deve segnarli 🔥 e 👻, e la schermata finisce tra gli artefatti.
+
+Le regole statistiche hanno prove senza interfaccia: Rust `cargo test`; per Swift una funzione pura che CI esegue con `--self-test`.

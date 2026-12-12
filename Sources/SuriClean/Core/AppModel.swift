@@ -78,6 +78,12 @@ final class AppModel: ObservableObject {
     @Published var squeezeLevel: SqueezeLevel = SqueezeLevel(rawValue: UserDefaults.standard.string(forKey: "suri.sq.level") ?? "") ?? .soft {
         didSet { UserDefaults.standard.set(squeezeLevel.rawValue, forKey: "suri.sq.level") }
     }
+    // «Fiato corto» (docs/RISORSE.md): the last observation, and the one in progress
+    @Published var breath: BreathReport?
+    @Published var breathSince: Date?
+    @Published var breathWindow: Double = 20
+    /// Groups where «Chiudi» was already tried in this observation.
+    @Published var breathTried: Set<String> = []
     private let squeezeStop = SqueezeFlag()
     private var squeezeWeb: SchiacciaWeb?
 
@@ -104,6 +110,14 @@ final class AppModel: ObservableObject {
             while true {
                 await self.checkForUpdates(manual: false)
                 try? await Task.sleep(nanoseconds: 6 * 3600 * 1_000_000_000)
+            }
+        }
+        // `open SuriClean.app --args --zone breath` opens a zone right away (CI screenshots)
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--zone"), i + 1 < args.count, let c = CleanCategory(rawValue: args[i + 1]) {
+            Task {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                self.open(c)
             }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
@@ -352,7 +366,7 @@ final class AppModel: ObservableObject {
     func selectedItems(_ c: CleanCategory) -> [CleanItem] { items(c).filter { selection.contains($0.id) } }
     // the disk map is nested, and files to squeeze only get lighter: neither adds to what can be freed
     var foundTotal: Int64 {
-        results.filter { $0.key != .diskMap && $0.key != .squeeze }.values.reduce(Int64(0)) { $0 + $1.totalSize }
+        results.filter { $0.key != .diskMap && $0.key != .squeeze && $0.key != .breath }.values.reduce(Int64(0)) { $0 + $1.totalSize }
     }
     var recommendedTotal: Int64 {
         quickSize(quickGroups.flatMap { $0.items })
@@ -418,6 +432,8 @@ final class AppModel: ObservableObject {
         Chiptune.shared.sfx(.pop)
         selectedCategory = c
         pruneMissing()
+        // «Fiato corto» frees no disk space: it observes for a few seconds, only when opened
+        if c == .breath { if breath == nil { observeBreath() }; return }
         if let c = c, results[c] == nil, busy == nil { runScan([c]) }
     }
 
@@ -477,13 +493,14 @@ final class AppModel: ObservableObject {
             return
         }
         if full {
-            runScan(CleanCategory.allCases.filter { $0 != .diskMap }, thenFull: true)
+            runScan(CleanCategory.allCases.filter { $0 != .diskMap && $0 != .breath }, thenFull: true)
         } else {
-            runScan(CleanCategory.allCases)
+            runScan(CleanCategory.allCases.filter { $0 != .breath })
         }
     }
 
     func rescan(_ c: CleanCategory) {
+        if c == .breath { observeBreath(); return }
         if c.needsIndex { homeIndex = nil }
         runScan([c])
     }

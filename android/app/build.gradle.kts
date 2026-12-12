@@ -147,4 +147,7 @@ dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("androidx.webkit:webkit:1.11.0")
+
+    // JVM tests of the pure rules of «Fiato corto» (BreathRules.kt)
+    testImplementation("junit:junit:4.13.2")
 }

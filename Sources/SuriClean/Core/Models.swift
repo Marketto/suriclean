@@ -61,6 +61,8 @@ extension Array where Element == CleanItem {
 enum CleanCategory: String, CaseIterable, Identifiable, Hashable {
     case diskMap, caches, logsTemp, systemAreas, aiTools, devCaches, buildDeps, gitRepos, duplicates, appData
     case bigFiles, squeeze, installers, oldDownloads, apps, leftovers, appleExtras
+    /// «Fiato corto»: CPU and memory, not disk (docs/RISORSE.md). Never in the quick clean.
+    case breath
 
     var id: String { rawValue }
 
@@ -89,6 +91,7 @@ enum CleanCategory: String, CaseIterable, Identifiable, Hashable {
         case .apps: return "moon.zzz.fill"
         case .leftovers: return "puzzlepiece.fill"
         case .appleExtras: return "iphone"
+        case .breath: return "lungs.fill"
         }
     }
 
@@ -111,6 +114,7 @@ enum CleanCategory: String, CaseIterable, Identifiable, Hashable {
         case .apps: return Theme.lilac
         case .leftovers: return Theme.orange
         case .appleExtras: return Theme.sky
+        case .breath: return Theme.coral
         }
     }
 
@@ -121,6 +125,7 @@ enum CleanCategory: String, CaseIterable, Identifiable, Hashable {
         case .systemAreas, .squeeze: return .review
         case .aiTools, .gitRepos, .duplicates, .oldDownloads, .leftovers: return .review
         case .bigFiles, .apps, .appleExtras: return .careful
+        case .breath: return .review
         }
     }
 
@@ -136,6 +141,7 @@ enum CleanCategory: String, CaseIterable, Identifiable, Hashable {
         case .duplicates: return .detective
         case .installers, .oldDownloads, .appleExtras, .squeeze: return .lookout
         case .apps: return .sleepy
+        case .breath: return .lookout
         }
     }
 

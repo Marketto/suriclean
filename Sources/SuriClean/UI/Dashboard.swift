@@ -220,7 +220,16 @@ struct CategoryCard: View {
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if let items = items {
+            if category == .breath {
+                if let r = model.breath {
+                    Text(r.flagged.isEmpty ? t("mac.breath.card.ok") : t("mac.breath.card", r.flagged.count))
+                        .font(Theme.font(14, .heavy))
+                        .foregroundColor(category.color.darker)
+                } else {
+                    Text(model.breathObserving ? t("mac.breath.card.observing") : t("mac.zone.unexplored"))
+                        .font(Theme.font(12.5, .bold)).opacity(0.45)
+                }
+            } else if let items = items {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     AnimatedBytes(value: model.displayTotal(category))
                         .font(Theme.font(22, .heavy))

@@ -25,6 +25,9 @@
     { id: "oldDownloads", icon: "📥", color: C.mint, risk: "review", act: "lookout" },
   ];
   const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
+  /** «Fiato corto» (docs/RISORSE.md): apps that eat CPU or memory. Not a disk zone: it stays out of
+      the GB to free and of «scan everything». */
+  const BREATH = { id: "breath", icon: "💨", color: C.coral, risk: "review", act: "lookout" };
   const RISK = {};
   const QUIP_COUNTS = {"digging": 4, "detective": 4, "sweeping": 4, "reading": 4, "hacking": 4, "sniffing": 4, "lookout": 3, "sleepy": 1, "celebrating": 1, "idle": 1, "wave": 1};
   const QUIPS = {};
@@ -57,6 +60,7 @@
     freed: Number(localStorage.getItem("suri.freed") || 0), stepBase: 0, steps: 1,
     sqLevel: store("suri.sqLevel") || "soft", sqTypes: new Set((store("suri.sqTypes") || "pdf,jpg,video").split(",").filter(Boolean)),
     canVideo: null, press: "",
+    breath: null, breathDone: new Map(), breathOpen: new Set(), breathOthers: false, breathServices: false,
   };
   function store(k, v) {
     try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; }
@@ -114,7 +118,8 @@
       <div class="brand"><div class="suri-mini" id="suri-side"></div><div><h1>SuriClean</h1><small>${esc(t("web.brand.sub"))}</small></div></div>
       ${row(null, "🏡", t("web.side.home"), C.lemon)}
       <div class="section-label">${esc(t("web.side.zones"))}</div>
-      <div class="side-list">${CATS.map(c => row(c.id, c.icon, c.title, c.color, S.results[c.id] ? bytes(displayTotal(c.id)) : "")).join("")}</div>
+      <div class="side-list">${CATS.map(c => row(c.id, c.icon, c.title, c.color, S.results[c.id] ? bytes(displayTotal(c.id)) : "")).join("")}
+        ${row("breath", BREATH.icon, t("web.breath.title"), BREATH.color, S.breath ? String(breathFlagged().length) : "")}</div>
       <div class="card level" style="--c:${C.mint}"><div class="t">${lv.e} ${lv.t}</div><div class="s">${esc(t("web.side.freed", bytes(S.freed)))}</div>
         <div class="progress" style="width:100%;height:9px;margin:6px 0"><i style="width:${Math.max(4, lv.p * 100)}%"></i></div><div class="s">${lv.next}</div></div>
       ${updatePill()}
@@ -245,7 +250,7 @@
           <div class="top"><div class="blob">${c.icon}</div><span class="pill risk-${c.risk}">${RISK[c.risk]}</span></div>
           <h4>${esc(c.title)}</h4><p>${esc(c.sub)}</p>
           <div class="found">${r ? `${bytes(displayTotal(c.id))} <small>${r.length ? `· ${esc(nItems(r.length))}` : esc(t("web.dash.clean_zone"))}</small>` : `<small style="font-size:12.5px">${esc(t("web.dash.unexplored"))}</small>`}</div></div>`;
-      }).join("")}</div></div>`;
+      }).join("")}${breathCard()}</div></div>`;
     Suri.setActivity($("#suri-hero"), "idle");
     typewrite($("#bubble"), greeting());
     requestAnimationFrame(() => document.querySelectorAll("[data-to]").forEach(c => c.setAttribute("stroke-dashoffset", c.dataset.to)));
@@ -415,7 +420,7 @@
 
   function render() {
     renderSidebar();
-    if (S.view) renderDetail(); else renderDashboard();
+    if (S.view === "breath") renderBreath(); else if (S.view) renderDetail(); else renderDashboard();
   }
 
   /** Buttons that show only an emoji: their tooltip becomes the name read by screen readers
@@ -651,8 +656,186 @@
     S.view = id || null; S.query = ""; S.expanded = new Set();
     S.sort = id === "oldDownloads" ? "date" : "size";
     render();
+    if (id === "breath") { if (!S.breath && !S.busy) breathSample(); return; }
     if (id && !S.results[id] && !S.busy) runScan([id]);
     if (id === "squeeze" && S.canVideo === null) probeVideo();
+  }
+
+  // ───────── «Fiato corto» (docs/RISORSE.md) ─────────
+  const BR_FLAG = { cpu: C.coral, mem: C.lilac, grow: C.orange, ghost: C.sky, startup: C.mint, system: "#8a7a8f" };
+  const BR_ICON = { cpu: "🔥", mem: "🐘", grow: "📈", ghost: "👻", startup: "🔁", system: "🛡️" };
+  const BR_LEVEL = { ok: C.mint, warn: C.lemon, high: C.coral };
+  const breathFlagged = () => (S.breath?.groups || []).filter(g => !g.system && g.flags.some(f => f !== "startup"));
+  const brKey = g => g.id != null ? String(g.id) : `s:${g.name}:${g.path}`;
+
+  function brPct(v) { v = Math.max(0, v || 0); return t("web.breath.pct", I18n.num(v, v >= 0.05 && v < 10 ? 1 : 0)); }
+  function brDur(s) {
+    s = Math.max(0, Math.round(s || 0));
+    if (s < 60) return t("web.breath.dur.s", s);
+    if (s < 3600) return t("web.breath.dur.m", Math.round(s / 60));
+    if (s < 48 * 3600) return t("web.breath.dur.h", I18n.num(s / 3600, s < 36000 ? 1 : 0));
+    const d = Math.floor(s / 86400);
+    return tp("web.breath.dur.d", d, d);
+  }
+  function brWhen(w) {
+    // journalctl short-iso: 2026-12-12T10:00:00+0100 → a date the webview can read
+    const d = new Date(String(w || "").replace(/([+-]\d\d)(\d\d)$/, "$1:$2"));
+    return isNaN(d) ? String(w || "") : d.toLocaleString(I18n.lang, { dateStyle: "medium", timeStyle: "short" });
+  }
+
+  function breathCard() {
+    const n = breathFlagged().length;
+    const found = !S.breath ? `<small style="font-size:12.5px">${esc(t("web.dash.unexplored"))}</small>`
+      : n ? `${n} <small>${esc(tp("web.breath.dash.flagged", n))}</small>` : `😊 <small>${esc(t("web.breath.dash.ok"))}</small>`;
+    return `<div class="card zone" style="--c:${BREATH.color}" data-open="breath">
+      <div class="top"><div class="blob">${BREATH.icon}</div><span class="pill risk-${BREATH.risk}">${RISK[BREATH.risk]}</span></div>
+      <h4>${esc(t("web.breath.title"))}</h4><p>${esc(t("web.breath.sub"))}</p><div class="found">${found}</div></div>`;
+  }
+
+  function brButton(id, action, name, color, admin, small) {
+    const done = S.breathDone.has(id);
+    return `<button class="btn ${small ? "sm" : ""}" style="--c:${color}" data-bract="${action}" data-brid="${id}" data-brname="${esc(name)}" data-bradmin="${admin ? 1 : 0}" ${done || S.busy ? "disabled" : ""}
+      title="${esc(t(`web.breath.act.${action}_hint`))}">${admin ? "🔑 " : ""}${esc(t(`web.breath.act.${action}`))}</button>`;
+  }
+
+  function brStartupButtons(it, small) {
+    return it.actions.map(a => brButton(it.id, a, it.name, a === "enable_startup" ? C.mint : a === "stop_service" ? C.orange : C.lilac, it.admin, small)).join("");
+  }
+
+  function brLine(x) {
+    let s = x.lKnown ? t("web.breath.line", brDur(x.e), brPct(x.l), brPct(x.w), bytes(x.m)) : t("web.breath.line_nol", brDur(x.e), brPct(x.w), bytes(x.m));
+    if (x.g >= 1e6) s += " · " + t("web.breath.grew", bytes(x.g));
+    return s;
+  }
+
+  function brPills(g) {
+    const flags = g.flags.map(f => `<span class="pill" style="--c:${BR_FLAG[f]}" title="${esc(t(`web.breath.why.${f}`))}">${BR_ICON[f]} ${esc(t(`web.breath.flag.${f}`))}</span>`);
+    if (g.ports?.length) flags.push(`<span class="pill" style="--c:${C.sky}">${esc(t("web.breath.ports", g.ports.slice(0, 4).join(", ")))}</span>`);
+    return flags.join("");
+  }
+
+  function brGroup(g) {
+    const key = brKey(g), open = S.breathOpen.has(key), done = g.id != null && S.breathDone.get(g.id);
+    const main = g.flags.find(f => BR_ICON[f]) || null;
+    let acts = "";
+    if (!g.system) {
+      if (g.actions.includes("close")) acts += brButton(g.id, "close", g.name, C.lilac, false);
+      if (g.actions.includes("force")) acts += brButton(g.id, "force", g.name, C.coral, false);
+      if (g.service?.id != null) acts += brButton(g.service.id, "stop_service", g.service.name, C.orange, false);
+      const st = g.startupId != null && (S.breath.startup || []).find(i => i.id === g.startupId);
+      if (st) acts += st.actions.filter(a => a !== "stop_service").map(a => brButton(st.id, a, st.name, a === "enable_startup" ? C.mint : C.sky, st.admin)).join("");
+    }
+    const why = g.system ? `<div class="det">🛡️ ${esc(t(`web.breath.sys.${g.whySystem || "other"}`))}${g.service ? " · " + esc(t("web.breath.service", g.service.name)) : ""}</div>` : "";
+    const procs = open ? `<div class="br-procs">${g.procs.map(p => `<div class="br-proc">
+        <span class="pid">${p.pid}</span><div class="info"><div class="name">${esc(p.name)}</div><div class="det" title="${esc(p.cmd)}">${esc(brLine(p))}${p.cmd ? " · " + esc(p.cmd) : ""}</div></div>
+        ${p.id != null && !g.system ? brButton(p.id, "close", p.name, C.lilac, false, true) + brButton(p.id, "force", p.name, C.coral, false, true) : ""}</div>`).join("")}</div>` : "";
+    return `<div class="br-app ${g.system ? "sys" : ""} ${done ? "done" : ""}" style="--c:${main ? BR_FLAG[main] : "#FFCCAD"}">
+      <div class="br-top"><button class="caret ${open ? "open" : ""}" data-brtoggle="${esc(key)}" title="${esc(tp("web.breath.procs", g.procs.length, g.procs.length))}">›</button>
+        <div class="ficon">${main ? BR_ICON[main] : "🟢"}</div>
+        <div class="info"><div class="name">${esc(g.name)}${brPills(g)}${done ? `<span class="pill" style="--c:${C.mint}">${esc(t(`web.breath.done.${done}`))}</span>` : ""}</div>
+          <div class="det" title="${esc(g.path)}">${esc(brLine(g))} · ${esc(tp("web.breath.procs", g.procs.length, g.procs.length))}</div>${why}</div>
+        <div class="br-acts">${acts}</div></div>${procs}</div>`;
+  }
+
+  function brStartupRow(it) {
+    const done = S.breathDone.get(it.id);
+    const state = it.enabled ? `<span class="pill" style="--c:${C.mint}">${esc(t("web.breath.st.on"))}</span>`
+      : `<span class="pill" style="--c:#8a7a8f">${esc(t(it.bySuri ? "web.breath.st.off_suri" : "web.breath.st.off"))}</span>`;
+    return `<div class="br-app ${done ? "done" : ""}" style="--c:${it.enabled ? C.mint : "#c9bfcf"}"><div class="br-top">
+      <div class="ficon">${{ autostart: "🚀", userUnit: "⚙️", sysUnit: "🛠️", run: "🔁", runAll: "🔁", folder: "📂", service: "🛠️" }[it.kind] || "🔁"}</div>
+      <div class="info"><div class="name">${esc(it.name)}<span class="pill">${esc(t(`web.breath.kind.${it.kind}`))}</span>${state}
+        ${it.running ? `<span class="pill" style="--c:${C.orange}">${esc(t("web.breath.st.running"))}</span>` : ""}${it.risk === "review" ? `<span class="pill risk-review">${RISK.review}</span>` : ""}
+        ${done ? `<span class="pill" style="--c:${C.mint}">${esc(t(`web.breath.done.${done}`))}</span>` : ""}</div>
+        <div class="det" title="${esc(it.detail)}">${esc(it.detail)}</div></div>
+      <div class="br-acts">${brStartupButtons(it)}</div></div></div>`;
+  }
+
+  function brStatus(b) {
+    const p = b.pressure;
+    const pText = p.kind === "psi" ? t("web.breath.psi", I18n.num(p.value, 1)) : t("web.breath.avail", brPct(p.value), bytes(b.available));
+    const swap = b.swap.total ? t("web.breath.swap_used", bytes(b.swap.used), bytes(b.swap.total)) : t("web.breath.swap_none");
+    const o = b.lastOom;
+    const oom = !o ? t("web.breath.oom_none") : t(o.source === "windows" ? "web.breath.oom_win" : "web.breath.oom_killed", o.what || "?", brWhen(o.when));
+    return `<div class="br-status">
+      <div class="card br-stat" style="--c:${BR_LEVEL[p.level]}"><small>${esc(t("web.breath.pressure"))}</small><b><i class="dot"></i>${esc(t(`web.breath.level.${p.level}`))}</b><span>${esc(pText)}</span></div>
+      <div class="card br-stat" style="--c:${b.swap.total && b.swap.used / b.swap.total > .9 ? C.coral : C.sky}"><small>${esc(t("web.breath.swap"))}</small><b>${b.swap.total ? brPct(b.swap.used / b.swap.total * 100) : "—"}</b><span>${esc(swap)}</span></div>
+      <div class="card br-stat" style="--c:${o ? C.orange : C.mint}"><small>${esc(t("web.breath.oom"))}</small><b>${o ? "💥" : "✓"}</b><span>${esc(oom)}</span></div></div>`;
+  }
+
+  function breathBody(b) {
+    const user = b.groups.filter(g => !g.system), flagged = breathFlagged(), others = user.filter(g => !flagged.includes(g));
+    const sys = b.groups.filter(g => g.system);
+    const sec = (title, note, body) => `<div class="br-section"><h3>${title}</h3>${note ? `<div class="hint">${esc(note)}</div>` : ""}${body}</div>`;
+    let h = brStatus(b);
+    h += sec(esc(t("web.breath.watch")), t("web.breath.watch_note"), flagged.length ? flagged.map(brGroup).join("")
+      : `<div class="br-ok"><div class="suri-empty" data-suri="celebrating"></div><b>${esc(t("web.breath.all_ok"))}</b></div>`);
+    if (others.length) h += sec(esc(t("web.breath.others")), "", `<button class="btn" style="--c:${C.sky}" data-act="breathOthers">${esc(S.breathOthers ? t("web.breath.hide") : tp("web.breath.show_others", others.length, others.length))}</button>
+      ${S.breathOthers ? others.map(brGroup).join("") : ""}`);
+    const st = b.startup || [];
+    h += sec(`🔁 ${esc(t("web.breath.startup"))}`, t(S.platform === "windows" ? "web.breath.startup_note_win" : "web.breath.startup_note"),
+      st.length ? st.map(brStartupRow).join("") : `<div class="hint">${esc(t("web.breath.startup_none"))}</div>`);
+    if ((b.services || []).length) h += sec(`🛠️ ${esc(t("web.breath.services"))}`, t("web.breath.services_note"), `<button class="btn" style="--c:${C.orange}" data-act="breathServices">${esc(S.breathServices ? t("web.breath.hide") : tp("web.breath.show_services", b.services.length, b.services.length))}</button>
+      ${S.breathServices ? b.services.map(brStartupRow).join("") : ""}`);
+    if (sys.length) h += sec(`🛡️ ${esc(t("web.breath.system"))}`, t("web.breath.system_note"), sys.map(brGroup).join(""));
+    return h;
+  }
+
+  function renderBreath() {
+    const b = S.breath, old = $("#list")?.scrollTop || 0;
+    $("#main").innerHTML = `<div class="detail-head" style="--c:${BREATH.color}">
+      <div class="dh-top"><div class="blob">${BREATH.icon}</div><div><h2>${esc(t("web.breath.title"))} <span class="pill risk-${BREATH.risk}">${RISK[BREATH.risk]}</span></h2><p>${esc(t("web.breath.explain"))}</p></div><div class="suri-head" id="suri-head"></div></div>
+      <div class="controls"><button class="btn" style="--c:${C.sky}" data-act="breathRescan" ${S.busy ? "disabled" : ""}>${esc(t("web.breath.again"))}</button>
+        <span class="hint">${esc(t("web.breath.again_note", 20))}</span>
+        <span class="count">${b ? esc(t("web.breath.measured", I18n.num(b.seconds, 0), b.cores, bytes(b.ram))) : ""}</span></div></div>
+      <div class="list" id="list">${b ? breathBody(b) : `<div class="empty"><div class="suri-empty" data-suri="lookout"></div><h3>${esc(t("web.breath.unknown"))}</h3><button class="btn big" style="--c:${BREATH.color}" data-act="breathRescan">${esc(t("web.breath.go"))}</button></div>`}</div>
+      <div class="footer" style="--c:${BREATH.color}"><span class="hint">${esc(t("web.breath.footer"))}</span></div>`;
+    Suri.setActivity($("#suri-head"), BREATH.act);
+    $("#list").querySelectorAll("[data-suri]").forEach(el => Suri.setActivity(el, el.dataset.suri));
+    $("#list").scrollTop = old;
+  }
+
+  async function breathSample() {
+    if (S.busy) return;
+    S.steps = 1;
+    S.busy = { act: BREATH.act, title: t("web.breath.busy"), detail: "", progress: 0, step: 0, found: 0, foundBytes: 0 };
+    Chiptune.setMood("scanning"); sfx("whoosh"); render(); showBusy();
+    try {
+      const b = await invoke("breath_sample", { seconds: 20 });
+      if (!S.busy?.cancelled) { S.breath = b; S.breathDone = new Map(); }
+    } catch (e) { if (!S.busy?.cancelled) toast(t("web.breath.failed", msg(String(e)))); }
+    const stopped = S.busy?.cancelled;
+    S.busy = null; showBusy();
+    Chiptune.setMood(stopped ? "menu" : "results");
+    if (!stopped) sfx("coin");
+    render();
+  }
+
+  /** Every action asks first (docs/RISORSE.md «Azioni»); the page only passes the id it was given. */
+  function askBreath(d) {
+    const id = Number(d.brid), action = d.bract, name = d.brname, admin = d.bradmin === "1";
+    const text = t(`web.breath.ask.${action}_text`) + (admin ? " " + t("web.breath.ask.admin") : "");
+    confirmBox(t(`web.breath.ask.${action}_title`, name), text, t(`web.breath.act.${action}`), () => doBreath(id, action, name));
+  }
+
+  async function doBreath(id, action, name) {
+    if (S.busy) return;
+    S.steps = 1;
+    S.busy = { act: "sweeping", title: t("web.breath.working", name), detail: "", progress: null, step: 0, found: 0, foundBytes: 0 };
+    showBusy();
+    try {
+      const r = await invoke("breath_act", { id, action });
+      toast(msg(r.message)); sfx(r.ok ? "coin" : "error");
+      if (r.ok) {
+        if (r.enabled == null) S.breathDone.set(id, action);
+        const it = [...(S.breath?.startup || []), ...(S.breath?.services || [])].find(i => i.id === id);
+        if (it && r.enabled != null) {
+          it.enabled = r.enabled; it.bySuri = !r.enabled;
+          it.actions = it.actions.filter(a => a === "stop_service").concat(r.enabled ? ["disable_startup"] : ["enable_startup"]);
+        }
+      }
+    } catch (e) { sfx("error"); toast(t("web.breath.failed", msg(String(e)))); }
+    S.busy = null; showBusy();
+    render();
   }
 
   // ───────── Schiaccia (docs/SCHIACCIA.md) ─────────
@@ -842,6 +1025,10 @@
     if (lvl) { S.sqLevel = lvl.dataset.sqlevel; store("suri.sqLevel", S.sqLevel); sfx("coin"); renderDetail(); return; }
     const itemEl = tg.closest("[data-item]");
     if (itemEl) { const id = Number(itemEl.dataset.item); S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); sfx("pop"); renderList(); return; }
+    const brAct = tg.closest("[data-bract]");
+    if (brAct) { sfx("pop"); askBreath(brAct.dataset); return; }
+    const brTog = tg.closest("[data-brtoggle]");
+    if (brTog) { const k = brTog.dataset.brtoggle; S.breathOpen.has(k) ? S.breathOpen.delete(k) : S.breathOpen.add(k); sfx("blip"); renderBreath(); return; }
     const act = tg.closest("[data-act]")?.dataset.act;
     if (!act) return;
     const cat = CAT[S.view];
@@ -886,6 +1073,9 @@
       case "checkUpdate": checkUpdate(true); break;
       case "autoUpdate": S.autoUpdate = tg.checked; localStorage.setItem("suri.autoUpdate", S.autoUpdate ? "1" : "0"); break;
       case "cleanmgr": invoke("open_folder", { path: "cleanmgr.exe" }); break;
+      case "breathRescan": breathSample(); break;
+      case "breathOthers": S.breathOthers = !S.breathOthers; sfx("pop"); renderBreath(); break;
+      case "breathServices": S.breathServices = !S.breathServices; sfx("pop"); renderBreath(); break;
     }
   });
 
