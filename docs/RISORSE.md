@@ -62,7 +62,7 @@ Lo z si calcola per `W`, `L` e `log10(M)`. **z ≥ 3,5** è il limite classico d
 
 | Etichetta | Regola |
 |---|---|
-| 🔥 **Brucia CPU** | (`W ≥ 60 %` **e** `L ≥ 20 %` **e** `E ≥ 120 s`) **oppure** (`L ≥ 50 %` **e** `E ≥ 10 min`) **oppure** (`z(W) ≥ 3,5` **e** `z(L) ≥ 3,5` **e** `W ≥ 30 %`) |
+| 🔥 **Brucia CPU** | (`W ≥ 60 %` **e** `L ≥ 20 %` **e** `E ≥ 120 s`) **oppure** (`L ≥ 50 %` **e** `E ≥ 10 min`) **oppure** (`z(W) ≥ 3,5` **e** `z(L) ≥ 3,5` **e** `W ≥ 30 %` **e** `E ≥ 120 s`) |
 | 🐘 **Mangia memoria** | `M ≥ 10 % della RAM` **oppure** (`z(log M) ≥ 3,5` **e** `M ≥ 5 % della RAM`) |
 | 📈 **Cresce** | `G ≥ 5 % di M` **e** `G ≥ 50 MB` nella finestra |
 | 👻 **Dimenticato** | eseguibile di sviluppo (node, python, ruby, java, deno, bun, php, go, dotnet, docker…), `E ≥ 12 h`, senza finestra, **e** (genitore morto **oppure** in ascolto su una porta) |
@@ -101,11 +101,25 @@ Android non permette a un'app di vedere CPU e RAM delle altre.
 - **Senza permessi speciali**: con l'accesso «Statistiche di utilizzo» (un interruttore), Suri elenca le app più usate e quelle attive in background di recente, con il pulsante che apre la pagina di sistema dell'app (Forza arresto, batteria).
 - **Con Shizuku** (facoltativo): `dumpsys meminfo` e `top` per memoria e CPU, `am force-stop` per la forza chiusura.
 
+## Come è stato fatto davvero (differenze dalla proposta)
+
+- La regola sullo z per 🔥 chiede anche `E ≥ 120 s`. Su una macchina tranquilla, dove la MAD è al minimo, senza questo limite ogni app appena aperta e al lavoro supererebbe z 3,5. Sul Mac vale solo per i processi presenti in tutti e due i campioni.
+- `L` di un'app = somma del tempo CPU dei suoi processi ÷ `E` del processo più vecchio.
+- 👻 vale solo per le app dell'utente, perché i servizi di sistema hanno sempre il genitore 1.
+- Windows: la memoria è il working set, perché `sysinfo` non dà quello privato. L'ultimo «memoria esaurita» viene dall'evento 2004.
+- Mac: le app che partono all'accesso (Elementi di login) non si leggono: su macOS 12 servirebbe un permesso di System Events. 🔁 copre agenti e servizi launchd. «Ultimo processo chiuso dal sistema» c'è solo su Ubuntu e Windows.
+- Android, con Shizuku: `top` su 20 s, `ps` per età e tempo CPU, `dumpsys meminfo` per la PSS.
+- Prove:
+  - Mac: `--breath-self-test` (33 controlli) e `--breath-live`;
+  - PC: `cargo test` e `--breath-json`;
+  - Android: `testReleaseUnitTest`.
+  - Tutte girano nella CI.
+
 ## Dove sta nel codice
 
-- **Mac**: `Core/Breath.swift` (misura, statistica, regole), `Core/LaunchItems.swift`, `UI/BreathView.swift`; `CleanCategory.breath`.
+- **Mac**: `Core/Breath.swift` (misura, statistica, regole, self-test), `Core/LaunchItems.swift`, `Core/AppModel+Breath.swift`, `UI/BreathView.swift`; `CleanCategory.breath`.
 - **PC**: `desktop/src-tauri/src/breath.rs` (sysinfo con la funzione `system`, `/proc`, Run, servizi), comandi `breath_sample` e `breath_act`; interfaccia in `desktop/ui/app.js`.
-- **Android**: `Breath.kt` e una scheda nella tana.
+- **Android**: `BreathRules.kt` (regole pure, provate), `Breath.kt` e una scheda nella tana.
 - **Testi**: `mac.breath.*`, `web.breath.*`, `and.breath.*`.
 - **Privacy**: i nomi dei processi restano sul dispositivo; il testo legale li cita.
 
